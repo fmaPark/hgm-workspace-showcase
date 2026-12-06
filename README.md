@@ -25,7 +25,7 @@ flowchart TB
     end
     pg[("PostgreSQL 16<br/>데이터 · 잡 큐 · 이력")]
   end
-  ext1["STT · Gemini · Asana"]
+  ext1["STT · Gemini"]
   discord["Discord"]
   drive["Google Drive"]
   plane["Plane"]
@@ -33,6 +33,7 @@ flowchart TB
   ci ---->|SSH 배포| mig --> pg
   mods --> pg
   mods ----> ext1
+  mods -->|회의록 업로드| plane
   pg -->|잡 처리| workers
   workers --> discord & drive & plane
   bot --> discord
