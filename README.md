@@ -5,16 +5,38 @@
 - 원본의 폴더 경로를 유지했습니다. import는 원본 기준이라 이 저장소만으로는 실행되지 않습니다.
 - 모듈별 동작은 함께 옮긴 테스트 코드로 확인할 수 있습니다.
 
+화면 캡처는 [docs/screenshots.md](docs/screenshots.md)에서 볼 수 있습니다.
+
 ## 서비스 구성
 
 ```mermaid
-flowchart LR
-  U[동아리원] --> FE[Next.js 정적 export]
-  FE -->|JWT Bearer| NG[nginx]
-  NG --> API[FastAPI]
-  API --> DB[(PostgreSQL)]
-  API -->|OAuth 로그인| DC[Discord]
-  API -->|조직도 기반 권한 전파| EXT[Discord 역할 · Google Drive · Plane]
+flowchart TB
+  fe["<b>Next.js 16 정적 export</b><br/>공용 셸 · 권한 게이트<br/>TanStack Query · axios 401 갱신 큐"]
+  ci["<b>GitHub Actions</b><br/>pytest · vitest<br/>Alembic 단일 head 검사"]
+  subgraph SRV["운영 서버 · Docker Compose"]
+    nginx["Nginx<br/>정적 파일 · /api 프록시"]
+    mig["db_migration<br/>alembic upgrade head"]
+    subgraph API["FastAPI"]
+      authz{{"has_permission<br/>권한 레지스트리 인가"}}
+      mods["모듈 라우터<br/>회의록 · 전자결재<br/>회원·권한 · 학습"]
+      workers[["asyncio 워커<br/>외부 동기화 · 알림"]]
+      bot[["Discord 봇<br/>회의 녹음"]]
+      sched[["APScheduler<br/>일일 DB 백업"]]
+    end
+    pg[("PostgreSQL 16<br/>데이터 · 잡 큐 · 이력")]
+  end
+  ext1["STT · Gemini · Asana"]
+  discord["Discord"]
+  drive["Google Drive"]
+  plane["Plane"]
+  fe -->|HTTPS| nginx --> authz --> mods
+  ci ---->|SSH 배포| mig --> pg
+  mods --> pg
+  mods ----> ext1
+  pg -->|잡 처리| workers
+  workers --> discord & drive & plane
+  bot --> discord
+  sched -->|pg_dump| drive
 ```
 
 회의록, 전자결재, 회원·권한 관리, 학습 기능이 하나의 권한 체계와 조직도를 공유합니다. 조직도에 인원을 배정하면 플랫폼 권한과 외부 도구 권한이 자동으로 부여됩니다.
@@ -39,6 +61,13 @@ flowchart LR
 원본에서는 별도 저장소 `hgm-workspace-teamai`를 `teamai/` 서브모듈로 연결해 사용합니다. 이 저장소에는 같은 경로에 일반 폴더로 포함했습니다.
 
 팀원별로 다른 AI 도구(Claude Code, Codex CLI, Antigravity CLI)가 동일한 규칙 · 스킬 · 도메인 용어를 참조하도록, 규칙 원본을 teamai에서 단일 관리합니다.
+
+```mermaid
+flowchart LR
+  src["팀 규칙 저장소 teamai<br/>규칙 · 스킬 · 용어집 원본"] -->|sync.py 자동 생성| gen["도구별 규칙 파일<br/>AGENTS.md · .claude/skills"]
+  gen --> tools["Claude Code · Codex CLI · Antigravity CLI"]
+  src -->|같은 원본| bot["PR 리뷰 봇"]
+```
 
 | 경로 | 내용 |
 |---|---|
