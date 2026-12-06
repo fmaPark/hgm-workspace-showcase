@@ -1,0 +1,65 @@
+name: "Learning"
+description: "에이전트·리뷰 봇을 쓰면서 얻은 교훈을 남깁니다. 정리는 담당자가 docs/learnings/에 반영합니다."
+title: "[Learning]: "
+labels: ["learning"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        짧게 남겨도 됩니다. 시크릿·토큰·개인정보는 가려 주세요.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: "툴"
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+        - 리뷰 봇
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: "파트"
+      options:
+        - 공통
+        - FE
+        - BE
+        - 보안
+        - QA
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: "유형"
+      options:
+        - 실수 패턴
+        - 효과적인 방법
+        - 툴 제약
+        - 리뷰 봇 오탐
+        - 리뷰 봇 미탐
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "일어난 일"
+      description: "어떤 작업에서, 에이전트가 무엇을 했고 기대와 무엇이 달랐는지"
+    validations:
+      required: true
+  - type: textarea
+    id: next-time
+    attributes:
+      label: "다음에는"
+      description: "같은 상황에서 쓸 수 있는 대응. 모르면 비워 둡니다."
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "근거"
+      description: "PR·이슈·세션 링크. 리뷰 봇 오탐·미탐이면 봇 코멘트 링크와 판정(👍/👎 수 또는 사람 판정)도 적어 주세요."
+    validations:
+      required: true

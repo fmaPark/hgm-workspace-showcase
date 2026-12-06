@@ -1,6 +1,6 @@
 # hgm_workspace 코드 발췌본
 
-게임 개발 연합동아리의 내부 업무 플랫폼 **hgm_workspace**(2026.01부터 운영 중)는 비공개 저장소에서 개발하고 있습니다. 이 저장소는 그중 인증·권한 제어, 권한 동기화, 전자결재, 회의록 재시도 흐름, 배포 검증, 보안 검사, AI 개발 방식에 해당하는 코드와 테스트를 골라 옮긴 열람용 발췌본입니다.
+게임 개발 연합동아리의 내부 업무 플랫폼 **hgm_workspace**(2026.01부터 운영 중)는 비공개 저장소에서 개발하고 있습니다. 이 저장소는 그중 인증·권한 제어, 권한 동기화, 전자결재, 회의록 재시도 흐름, 배포 검증, 보안 검사, 팀 AI 개발 체계에 해당하는 코드와 테스트를 골라 옮긴 열람용 발췌본입니다.
 
 - 원본의 폴더 경로를 그대로 두었습니다. import는 원본 기준이라 이 저장소만으로는 실행되지 않습니다.
 - 동작은 함께 옮긴 테스트로 확인할 수 있습니다.
@@ -103,11 +103,39 @@ flowchart LR
 - 정기 검사가 실패하면 이슈를 자동으로 열거나 갱신합니다.
 - 오탐은 규칙을 끄지 않고 allowlist에 이유와 함께 좁게 등록합니다.
 
-### 8. AI 개발 방식
+### 8. AI 개발 방식 — 팀 공통 규칙 저장소(teamai)
 
-[`AGENTS.md`](AGENTS.md), [`.claude/skills/`](.claude/skills)
+[`teamai/`](teamai)
 
-DB 설계, 화면 구조, 디자인 패턴은 사람이 정하고 구현 코드는 AI에 맡깁니다. 규칙 파일로 AI의 작업 범위를 정하고, PR 설명과 버그 리포트는 스킬로 형식을 맞춥니다.
+원본에서는 별도 저장소 `hgm-workspace-teamai`를 hgm_workspace에 `teamai/` 서브모듈로 연결해 씁니다. 이 저장소에는 서브모듈 대신 같은 경로에 폴더로 넣었습니다.
+
+팀원마다 쓰는 AI 도구(Claude Code, Codex CLI, Antigravity CLI)가 달라도 같은 규칙 · 스킬 · 도메인 용어로 작업하도록, 규칙의 원본을 teamai 한 곳에 둡니다.
+
+| 경로 | 내용 |
+|---|---|
+| [`teamai/AGENTS.md`](teamai/AGENTS.md), [`teamai/rules/`](teamai/rules) | 공통 에이전트 규칙과 파트별 규칙. 규칙마다 ID, 이유, 적용 범위, 필수 · 권장 수준, Bad · Good 예시를 둠 |
+| [`teamai/skills/`](teamai/skills) | PR 설명, 버그 리포트 같은 반복 작업을 정해진 양식으로 처리하는 스킬 |
+| [`teamai/docs/glossary/`](teamai/docs/glossary) | 도메인 용어와 코드 매핑. AI가 테이블 · 컬럼의 의미를 잘못 짚지 않도록 참조 |
+| [`teamai/adapters/sync.py`](teamai/adapters/sync.py) | teamai 원본을 도구별 규칙 파일로 생성 |
+| [`teamai/eval/`](teamai/eval) | 리뷰 봇 평가: 과거 PR을 재현해 리뷰 봇 지적과 사람 리뷰 지적을 비교 |
+| [`teamai/metrics/`](teamai/metrics) | 첫 리뷰 소요 시간, 리뷰 봇 지적 채택률 · 오탐률 측정 |
+| [`teamai/docs/learnings/`](teamai/docs/learnings), [`teamai/.github/ISSUE_TEMPLATE/`](teamai/.github/ISSUE_TEMPLATE) | AI 도구를 쓰며 얻은 교훈을 이슈 폼으로 모아 정리 |
+
+**도구별 규칙 파일 생성**
+
+도구마다 규칙 파일을 읽는 위치와 문법이 달라서, import나 심링크 대신 sync 스크립트가 파일을 생성합니다. Codex는 import를 지원하지 않고, Claude와 Antigravity는 import 문법이 서로 다르며, 심링크는 Windows에서 관리자 권한이 필요하기 때문입니다.
+
+- 루트 [`AGENTS.md`](AGENTS.md)(공통 · 백엔드 · 보안 · QA 규칙)와 `frontend/AGENTS.md`(프론트엔드 규칙), [`.claude/skills/`](.claude/skills) 등이 이 스크립트의 생성 결과입니다.
+- 생성 파일에는 자동 생성 표시를 넣고, 수정은 teamai에 PR로만 합니다. 표시가 없는 파일은 사람이 쓴 파일로 보고 덮어쓰지 않습니다.
+- `--check` 모드는 생성 파일이 원본과 맞는지만 검사하는 CI용 옵션입니다.
+- 도구가 규칙 파일을 잘라 읽는 한도(Antigravity 파일당, Codex 합계)를 넘으면 생성을 중단하고, 그보다 낮은 팀 예산을 넘으면 경고합니다.
+
+**리뷰 봇 평가와 측정**
+
+PR 코드리뷰 봇도 teamai의 규칙 원본을 기준으로 리뷰합니다. 도입 효과를 감으로 판단하지 않도록 평가와 측정을 함께 둡니다.
+
+- 과거 PR을 수정 이력 없이 테스트 저장소에 스냅샷 PR로 다시 만들고, 리뷰 봇 지적을 당시 사람 리뷰 지적과 비교해 적중 · 부분 적중 · 놓침 · 정답 외 지적으로 판정합니다. 지적마다 diff만 보고 찾을 수 있는지, 다른 코드 맥락이 필요한지 탐지 난이도도 나눕니다.
+- 도입 전후의 첫 리뷰 소요 시간과, PR 작성자 리액션으로 분류한 리뷰 봇 지적 채택률 · 오탐률을 스크립트로 측정합니다.
 
 ## 기술
 

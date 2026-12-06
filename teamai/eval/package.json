@@ -1,0 +1,11 @@
+{
+  "name": "teamai-eval",
+  "private": true,
+  "description": "과거 PR 평가 데이터셋 정제 (3-3)",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "js-tiktoken": "1.0.21"
+  }
+}
