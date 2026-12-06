@@ -61,7 +61,7 @@ flowchart LR
 | [`core/services/permission_change_history.py`](core/services/permission_change_history.py) | 누가 무엇을 바꿔 어떤 권한이 늘고 줄었는지 이력 기록 |
 | [`core/services/permission_outbox.py`](core/services/permission_outbox.py) | 사용자 · 외부 도구별로 대기 중인 작업을 하나로 병합해 예약 |
 
-아직 없는 행에는 `SELECT ... FOR UPDATE` 잠금이 걸리지 않습니다. 그래서 "조회 후 없으면 INSERT" 방식에서는 같은 사용자를 동시에 바꾸는 두 요청이 둘 다 작업이 없다고 판단하고, 한쪽이 unique 제약 위반으로 실패하고, 같은 트랜잭션의 역할 변경과 이력까지 되돌아갈 수 있습니다. 대기 상태에만 거는 부분 unique index를 기준으로 `INSERT ... ON CONFLICT`를 써서, 늦게 온 요청이 기존 대기 작업에 병합되도록 바꿨습니다.
+아직 없는 행에는 `SELECT ... FOR UPDATE` 잠금이 걸리지 않습니다. 그래서 "조회 후 없으면 INSERT" 방식에서는 같은 사용자를 동시에 바꾸는 두 요청이 둘 다 작업이 없다고 판단할 수 있습니다. 그러면 한쪽이 unique 제약 위반으로 실패하면서 같은 트랜잭션의 역할 변경과 이력까지 되돌아갑니다. 대기 상태에만 거는 부분 unique index를 기준으로 `INSERT ... ON CONFLICT`를 써서, 늦게 온 요청이 기존 대기 작업에 병합되도록 바꿨습니다.
 
 테스트: [`tests/test_permission_outbox_concurrency_postgres.py`](tests/test_permission_outbox_concurrency_postgres.py)(실제 PostgreSQL에서 동시 요청 재현), `tests/test_permission_outbox.py`, `tests/test_permission_change_history.py`
 
