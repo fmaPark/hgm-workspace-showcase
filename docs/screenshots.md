@@ -36,6 +36,10 @@
 
 관련 코드: [README 6. 회의록 처리 상태](../README.md#6-회의록-처리-상태)
 
+![회의록 서비스 흐름: Discord 녹음, AI 요약, Asana 할 일 등록](images/hgm-card-2.webp)
+
+서비스 흐름 · Discord 음성 회의 녹음 → AI 요약(세 줄 요약 · 핵심 결정사항) → 버튼 한 번으로 Asana 할 일 등록
+
 ![회의록 요약 설정 창](images/hgm-meeting.webp)
 
 요약 설정 · 1단계 STT 변환 완료, 실패한 2단계 AI 요약만 재실행
