@@ -1,0 +1,87 @@
+name: QA Gate
+
+# PR이 게이트를 고쳐 스스로 통과하지 못하도록 base 브랜치의 워크플로와 스크립트만 실행한다.
+# PR head는 diff·merge 계산용 데이터로만 가져오고 체크아웃하거나 실행하지 않는다.
+on:
+  pull_request_target:
+    types: [ opened, synchronize, reopened, labeled, unlabeled ]
+    branches: [ "master" ]
+
+permissions: {}
+
+jobs:
+  # GITHUB_TOKEN으로 바꾼 라벨은 새 워크플로를 트리거하지 않으므로 라벨 조정과 게이트 판정을 한 run 안에서 끝낸다.
+  qa-labels:
+    name: QA Labels
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+      statuses: write
+
+    steps:
+      - name: Checkout base
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch PR head
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags origin "$HEAD_SHA"
+
+      - name: Adjust qa:* labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABEL: ${{ github.event.label.name }}
+          EVENT_TIME: ${{ github.event.pull_request.updated_at }}
+        run: bash .github/scripts/qa-labels.sh
+
+  # 판정은 커밋별로 남는다. 같은 커밋의 이벤트가 몰리면 가장 늦게 시작한 판정만 남긴다.
+  qa-gate:
+    name: QA Gate
+    needs: qa-labels
+    if: always()
+    runs-on: ubuntu-latest
+    concurrency:
+      group: qa-gate-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+
+    steps:
+      - name: Check QA Labels result
+        env:
+          LABELS_RESULT: ${{ needs.qa-labels.result }}
+        run: |
+          if [ "$LABELS_RESULT" != "success" ]; then
+            echo "::error::QA Labels job result: ${LABELS_RESULT}"
+            exit 1
+          fi
+
+      - name: Checkout base
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch PR head
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags origin "$HEAD_SHA"
+
+      - name: Check QA approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/qa-gate.sh
