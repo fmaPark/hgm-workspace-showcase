@@ -50,7 +50,7 @@ flowchart TB
 | 3 | 권한 제어 | 기능 단위 권한 → 권한 세트 → 역할 구조의 RBAC, 서버 · 화면 공용 권한 검사 | [`core/permission_registry.py`](core/permission_registry.py), [`api/access_policies/`](api/access_policies) |
 | 4 | 권한 변경 동기화 | 역할 변경 · 변경 이력 · 외부 도구 동기화 예약의 단일 트랜잭션 처리, 동시 요청 병합 | [`core/services/permission_outbox.py`](core/services/permission_outbox.py) |
 | 5 | 전자결재 | JSON Schema 기반 결재 양식, 기안자 기준 결재선 지정 | [`frontend/lib/approval/`](frontend/lib/approval) |
-| 6 | 회의록 처리 상태 | STT 변환 · AI 요약 단계 분리, 실패 단계 재실행 | [`core/services/meeting_state.py`](core/services/meeting_state.py) |
+| 6 | 회의록 | Discord 녹음 → STT → AI 요약 → Plane 업로드 흐름, 실패 단계 재실행, 조직 범위 기준 열람 | [`frontend/components/summarize/`](frontend/components/summarize), [`core/services/meeting_scope.py`](core/services/meeting_scope.py) |
 | 7 | QA 게이트 | 라벨 기반 PR 단위 검증, 검수 커밋과 배포 커밋 일치 검사 | [`.github/workflows/qa-gate.yml`](.github/workflows/qa-gate.yml) |
 | 8 | 보안 검사 | 비밀값 탐지, 정적 분석, 의존성 취약점 점검 CI | [`.github/workflows/security.yml`](.github/workflows/security.yml) |
 
@@ -148,11 +148,21 @@ API 권한과 화면 버튼 · 메뉴를 하나의 기능 단위 권한으로 �
 
 결재 본문을 자유 텍스트 대신 스키마 기반 데이터로 저장해 금액 집계와 항목 검증이 가능합니다.
 
-### 6. 회의록 처리 상태
+### 6. 회의록
 
-[`core/services/meeting_state.py`](core/services/meeting_state.py), [`docs/meeting-state-transitions.md`](docs/meeting-state-transitions.md)
+Discord 음성 회의를 녹음하면 STT 변환과 AI 요약을 거쳐 회의록을 만들고, 결과를 업무 도구(Plane)에 업로드합니다.
 
-처리 상태를 STT 변환과 AI 요약 두 단계로 분리했습니다. 실패 시 실패한 단계를 표시하고, 실패한 단계부터 재실행합니다.
+| 파일 | 내용 |
+|---|---|
+| [`frontend/components/summarize/`](frontend/components/summarize) | 요약 설정 모달. STT 변환 · AI 요약 · Plane 업로드 단계별 상태 표시와 실행, 프롬프트 선택 |
+| [`core/services/meeting_state.py`](core/services/meeting_state.py), [`docs/meeting-state-transitions.md`](docs/meeting-state-transitions.md) | 처리 상태 전이와 단계별 실패 코드 |
+| [`core/services/meeting_scope.py`](core/services/meeting_scope.py) | 조직도 기준 회의록 열람 범위 계산(배정 부서, 소속 팀 · 본부 하위 전체, 전체) |
+| [`api/access_policies/meeting.py`](api/access_policies/meeting.py) | 회의록 조회 · 수정 API 접근 정책 |
+
+- 처리 상태를 STT 변환과 AI 요약 두 단계로 분리했습니다. 실패 시 실패한 단계를 표시하고, 완료된 단계의 산출물은 재사용해 실패한 단계부터 재실행합니다.
+- 열람 범위는 사용자의 조직 배정에서 가장 가까운 팀 · 본부를 찾아 하위 조직 전체로 계산합니다. 경로에 해당 조직 유형이 없으면 범위를 넓히지 않고 제외해, 상위 조직에 직접 배정된 사용자의 권한이 확대되지 않게 했습니다.
+
+테스트: [`tests/test_meeting_completion.py`](tests/test_meeting_completion.py)(산출물 재사용과 저장 순서), [`tests/test_meeting_scope.py`](tests/test_meeting_scope.py), `tests/test_meeting_state.py`
 
 ### 7. QA 게이트
 

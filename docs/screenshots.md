@@ -32,14 +32,26 @@
 
 결재선 양식 · 기안자 기준 동적 결재권자(팀장 · 본부장)와 고정 직책(부회장 · 회장) 구분
 
-## 회의록 처리 상태
+## 회의록
 
-관련 코드: [README 6. 회의록 처리 상태](../README.md#6-회의록-처리-상태)
+관련 코드: [README 6. 회의록](../README.md#6-회의록)
 
-![회의록 서비스 흐름: Discord 녹음, AI 요약, Asana 할 일 등록](images/hgm-card-2.webp)
+![회의록 서비스 흐름: Discord 녹음, AI 요약, 할 일 등록](images/hgm-card-2.webp)
 
-서비스 흐름 · Discord 음성 회의 녹음 → AI 요약(세 줄 요약 · 핵심 결정사항) → 버튼 한 번으로 Asana 할 일 등록
+서비스 흐름 · Discord 음성 회의 녹음 → AI 요약(세 줄 요약 · 핵심 결정사항) → 업무 도구 할 일 등록(캡처 당시 Asana, 현재 Plane)
+
+![회의록 목록 화면](images/hgm-meeting-list.jpg)
+
+회의록 목록 · 본부 · 팀 · 파트 필터, 처리 상태(대기 · 처리중 · 변환완료 · 요약완료 · 실패)별 실행 버튼, 열람 범위 안의 회의록만 표시
+
+![요약 설정 1단계 화면](images/hgm-meeting-stt.jpg)
+
+요약 설정 1단계 · STT 모델 선택과 변환, 완료 후 재변환
+
+![요약 설정 2 · 3단계 화면](images/hgm-meeting-summary-step.jpg)
+
+요약 설정 2 · 3단계 · 프롬프트 선택 · 저장 후 AI 요약, 요약 완료 후 Plane 업로드 활성화 (프롬프트 내용은 가림)
 
 ![회의록 요약 설정 창](images/hgm-meeting.webp)
 
-요약 설정 · 1단계 STT 변환 완료, 실패한 2단계 AI 요약만 재실행
+실패 처리 · 1단계 STT 변환 완료, 실패한 2단계 AI 요약만 재실행
