@@ -1,0 +1,197 @@
+name: Security Scan
+
+# 우회 불가능한 강제 계층(CI 게이트).
+# 로컬 pre-commit 훅은 --no-verify 로 우회 가능하므로, 동일 검사를 전체 파일 대상으로 여기서 재실행한다.
+# required status check 설정법은 docs/security.md 참고.
+#
+# 의존성 감사는 코드 변경 없이 신규 공시만으로 결과가 바뀌므로 PR·push 에서는 경고만 남기고
+# 주간 스케줄에서만 실패시킨다. 스케줄 실패는 report-scheduled-failure 가 이슈로 남긴다.
+
+on:
+  push:
+    branches: [ "master", "release", "develop" ]
+  pull_request:
+    branches: [ "master", "release", "develop" ]
+  schedule:
+    - cron: "0 0 * * 1"  # 매주 월요일 09:00 KST
+  workflow_dispatch:
+    inputs:
+      history_scope:
+        description: "gitleaks 히스토리 스캔 범위 (head: 이 브랜치, all: 원격 브랜치 전체)"
+        type: choice
+        options: [head, all]
+        default: head
+
+permissions:
+  contents: read
+
+# 도구 버전 고정. 로컬 .pre-commit-config.yaml / .gitleaks.toml / .bandit.yaml 과 동일 도구·설정 사용.
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  BANDIT_VERSION: "1.9.4"
+  SEMGREP_VERSION: "1.167.0"
+  PIP_AUDIT_VERSION: "2.10.1"
+
+jobs:
+  # --- 시크릿 탐지: 전체 파일 + 히스토리 (범위는 이벤트별로 아래 Scan git history 참고) ---
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      - name: Scan working tree (all files)
+        run: gitleaks dir . --redact --config .gitleaks.toml --verbose
+
+      # gitleaks git 은 --log-opts 가 없으면 `git log --all` 로 모든 ref 를 스캔한다.
+      # fetch-depth: 0 이라 다른 사람의 작업 브랜치까지 받아지므로, 범위를 정하지 않으면
+      # PR 과 무관한 브랜치의 탐지로 모든 PR 이 함께 실패한다.
+      #   - pull_request : 이 PR 의 커밋만 (base..head)
+      #   - push : 체크아웃한 브랜치의 전체 히스토리
+      #   - schedule : 모든 원격 브랜치(--all). feature/*/base 로 가는 PR 에는 이 워크플로가 돌지 않으므로
+      #                작업 브랜치에 push 된 시크릿은 주간 점검에서 잡는다.
+      #   - 수동 실행 : history_scope 입력값 (기본 head, all 선택 가능)
+      - name: Scan git history
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HISTORY_SCOPE: ${{ inputs.history_scope }}
+        run: |
+          case "$EVENT_NAME" in
+            pull_request) LOG_OPTS="${BASE_SHA}..${HEAD_SHA}" ;;
+            schedule) LOG_OPTS="--all" ;;
+            workflow_dispatch)
+              if [ "$HISTORY_SCOPE" = "all" ]; then LOG_OPTS="--all"; else LOG_OPTS="HEAD"; fi ;;
+            *) LOG_OPTS="HEAD" ;;
+          esac
+          echo "log-opts: ${LOG_OPTS}"
+          gitleaks git . --redact --config .gitleaks.toml --verbose --log-opts="${LOG_OPTS}"
+
+  # --- SAST: Python ---
+  sast-bandit:
+    name: SAST (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install bandit
+        run: pip install "bandit==${BANDIT_VERSION}"
+      - name: Run bandit (medium+ severity)
+        run: bandit -r . -c .bandit.yaml -ll
+
+  # --- SAST: 다언어 심층 (Python + JS/TS). 코드 외부 전송 없음(--metrics=off) ---
+  # 주의: semgrep 바이너리 버전만 고정된다. p/* 룰셋은 레지스트리에서 매 실행 시 받아오므로
+  # 코드 변경 없이 룰 갱신만으로 결과가 달라질 수 있어 PR 에서는 base 대비 신규 탐지만 차단한다.
+  sast-semgrep:
+    name: SAST (semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install semgrep
+        run: pip install "semgrep==${SEMGREP_VERSION}"
+      - name: Run semgrep
+        env:
+          BASELINE_COMMIT: ${{ github.event.pull_request.base.sha }}
+        run: |
+          semgrep scan ${BASELINE_COMMIT:+--baseline-commit "$BASELINE_COMMIT"} \
+            --config p/python \
+            --config p/javascript \
+            --config p/typescript \
+            --config p/secrets \
+            --metrics=off \
+            --error \
+            --exclude=legacy \
+            .
+
+  # --- 의존성 취약점: Python ---
+  deps-pip-audit:
+    name: Dependency Audit (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pip-audit
+        run: pip install "pip-audit==${PIP_AUDIT_VERSION}"
+      - name: Audit requirements.txt
+        id: audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        # 미수정 CVE/오탐은 사유와 함께 --ignore-vuln <ID> 로 관리 (docs/security.md 참고)
+        run: |
+          # starlette: fastapi 가 starlette<0.50 을 핀하고 있어 fastapi 메이저 업그레이드 전까지 해제 불가
+          # ecdsa: python-jose(api/auth.py JWT)의 필수 의존성이며 상위 수정 버전이 아직 없음
+          pip-audit -r requirements.txt --strict \
+            --ignore-vuln PYSEC-2026-161 \
+            --ignore-vuln CVE-2026-48818 \
+            --ignore-vuln CVE-2026-48817 \
+            --ignore-vuln CVE-2026-54283 \
+            --ignore-vuln CVE-2026-54282 \
+            --ignore-vuln PYSEC-2026-1325
+      - name: Warn on findings
+        if: steps.audit.outcome == 'failure'
+        run: echo "::warning title=pip-audit::취약점 발견. 의존성 상향 또는 --ignore-vuln 등록 필요"
+
+  # --- 의존성 취약점: 프론트 ---
+  deps-npm-audit:
+    name: Dependency Audit (npm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # npm audit 은 package-lock.json 만으로 동작하므로 설치 단계를 두지 않는다.
+      - name: npm audit (high+)
+        id: audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: Warn on findings
+        if: steps.audit.outcome == 'failure'
+        run: echo "::warning title=npm audit::취약점 발견. 의존성 상향 또는 overrides 등록 필요"
+
+  # --- 스케줄 실패 보고: 같은 제목의 열린 이슈가 있으면 댓글만 추가 ---
+  report-scheduled-failure:
+    name: Report Scheduled Failure
+    needs: [secret-scan, sast-bandit, sast-semgrep, deps-pip-audit, deps-npm-audit]
+    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NEEDS: ${{ toJSON(needs) }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: "[Security Scan] 주간 보안 점검 실패"
+    steps:
+      - name: Open or update issue
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | "- `\(.key)`"' <<< "$NEEDS")
+          body=$(printf '%s 주간 점검에서 실패한 잡:\n\n%s\n\n실행 로그: %s\n\n조치 기준은 docs/security.md §5 참고.' \
+            "$(date -u +%F)" "$failed" "$RUN_URL")
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

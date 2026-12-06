@@ -1,0 +1,36 @@
+# gitleaks 설정 — 로컬 pre-commit 훅과 CI(security.yml)에서 공통 사용.
+# 기본 룰셋을 상속하고, 오탐(false positive)만 allowlist로 관리한다.
+#
+# 오탐이 나오면 아래 [[allowlists]]에 추가:
+#   - paths      : 특정 파일 경로(정규식) 전체를 무시
+#   - regexes    : 매칭된 시크릿 값의 정규식을 무시
+#   - stopwords  : 해당 단어가 포함된 매칭을 무시
+#   - targetRules: 지정하면 해당 룰에만 적용 (없으면 모든 룰)
+# 개별 탐지 1건만 무시할 때는 allowlist 대신 .gitleaksignore 에 fingerprint 를 등록한다.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "프로젝트 전역 allowlist (오탐 관리용)"
+paths = [
+  '''\.env\.example$''',          # 값 없는 키 이름만 있는 예시 파일
+  '''frontend/package-lock\.json$''',
+  '''\.gitleaks\.toml$''',        # 이 설정 파일 자체(예시 정규식 포함)
+  '''frontend/out/''',            # Next.js 정적 export 산출물(난독화 번들). 히스토리에만 존재
+]
+regexes = [
+  # discord-client-id 룰(18자리 숫자 + discord 키워드)에 걸리는 API 문서 예시용 순차 숫자. 실제 ID가 아니다.
+  '''^123456789012345678$''',
+]
+
+[[allowlists]]
+description = "discord-client-secret 룰의 식별자 오탐"
+# 이 룰은 discord 키워드 근처의 32자 영숫자를 잡아서, discord가 들어간 파일·코드의 긴 식별자가 걸린다.
+#   예) canManageDiscordOrganizationSync (권한 훅 구조분해), sync_channel_definitions_service (monkeypatch 대상 함수명)
+# 소문자 단어를 잇는 camelCase·snake_case 모양만 제외한다. 실제 client secret은 숫자·대소문자가 무작위로 섞여 이 모양이 될 수 없다.
+targetRules = ["discord-client-secret"]
+regexes = [
+  '''^[a-z]+(?:[A-Z][a-z]+)+$''',   # camelCase
+  '''^[a-z]+(?:_[a-z]+)+$''',       # snake_case
+]

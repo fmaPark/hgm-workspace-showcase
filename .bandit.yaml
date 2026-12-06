@@ -1,0 +1,20 @@
+# bandit 설정 — Python SAST. 로컬 pre-push 훅과 CI(security.yml)에서 공통 사용.
+# 실행 예: bandit -r . -c .bandit.yaml -ll
+#
+# 오탐 관리:
+#   - 특정 라인: 코드에 `# nosec B###` 주석 (코드 변경이므로 신중히)
+#   - 특정 룰 전역 비활성: 아래 skips 에 룰 ID 추가
+
+# 스캔에서 제외할 디렉터리 (테스트/프론트/마이그레이션/레거시/가상환경)
+exclude_dirs:
+  - tests
+  - frontend
+  - alembic
+  - legacy
+  - .venv
+  - venv
+  - __pycache__
+  - node_modules
+
+# 전역으로 건너뛸 룰. 예) skips: ["B101"]  # assert 사용 허용
+skips: []
