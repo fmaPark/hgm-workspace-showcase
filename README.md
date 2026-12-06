@@ -34,7 +34,7 @@ flowchart LR
 
 테스트: `tests/test_auth*.py`, `frontend/lib/api/client.test.ts`, `frontend/lib/stores/auth-store.test.ts`
 
-### 2. 권한 제어 — 서버와 화면이 같은 권한 키를 쓴다
+### 2. 권한 제어 — 서버와 화면이 같은 권한 키를 사용
 
 권한은 **API 권한과 화면 버튼·메뉴를 묶은 기능 단위 item**으로 정의합니다. 권한을 권한 세트로 묶고, 권한 세트를 역할에, 역할을 소속·직무·직책·회원 상태 4축에 연결했습니다.
 
@@ -46,18 +46,18 @@ flowchart LR
 | [`api/access_policies/`](api/access_policies) | 회의록 · 조직 · 학습 기능별 접근 정책(조직 범위에 따른 조회·수정 제한) |
 | [`core/services/rbac_service.py`](core/services/rbac_service.py), [`rbac_mutation_service.py`](core/services/rbac_mutation_service.py), [`core/persistence/rbac_repo.py`](core/persistence/rbac_repo.py) | 역할 · 권한 세트 관리 |
 | [`frontend/registry/default/blocks/permission-gate.tsx`](frontend/registry/default/blocks/permission-gate.tsx) | 권한이 있을 때만 화면 요소를 보여 주는 공용 컴포넌트 |
-| [`frontend/registry/default/blocks/auth-guard.tsx`](frontend/registry/default/blocks/auth-guard.tsx), [`frontend/lib/auth/access-guard.ts`](frontend/lib/auth/access-guard.ts) | 로그인 · 권한 가드. 사용자 정보가 동기화되기 전에는 판정을 미뤄 잘못된 차단을 막음 |
+| [`frontend/registry/default/blocks/auth-guard.tsx`](frontend/registry/default/blocks/auth-guard.tsx), [`frontend/lib/auth/access-guard.ts`](frontend/lib/auth/access-guard.ts) | 로그인 · 권한 가드. 사용자 정보가 동기화되기 전에는 판정을 미뤄 잘못된 차단 방지 |
 | [`docs/auth-access-policies.md`](docs/auth-access-policies.md) | 인증과 접근 정책 구조 설명 |
 
 화면 가드는 사용자 편의를 위한 것이고, 최종 판단은 서버가 합니다. 화면에는 권한 가드가 있지만 서버는 다른 권한만 확인하던 경로를 리뷰에서 찾아 서버 검사를 맞춘 적이 있습니다. 이런 경계는 [`tests/test_auth_policy_boundaries.py`](tests/test_auth_policy_boundaries.py)로 고정했습니다.
 
-### 3. 권한 변경과 외부 도구 동기화 — 같은 트랜잭션에서 예약
+### 3. 권한 변경과 외부 도구 동기화 — 한 트랜잭션 안에서 동기화 예약
 
 역할이나 권한 세트가 바뀌면 플랫폼 안의 권한뿐 아니라 Google Drive · Plane 권한도 따라 바뀌어야 합니다. 외부 API 호출은 실패하거나 느려질 수 있어서, 변경 시점에는 동기화 작업을 아웃박스 테이블에 예약만 하고 실제 반영은 워커가 맡습니다.
 
 | 파일 | 내용 |
 |---|---|
-| [`core/services/rbac_triggers.py`](core/services/rbac_triggers.py) | 역할 변경, 권한 변경 이력, 동기화 작업 예약을 커밋 없이 이어 붙여 한 트랜잭션으로 처리. 중간에 실패하면 함께 되돌아감 |
+| [`core/services/rbac_triggers.py`](core/services/rbac_triggers.py) | 역할 변경, 권한 변경 이력, 동기화 작업 예약을 커밋 없이 이어 붙여 한 트랜잭션으로 처리. 중간에 실패하면 전체 롤백 |
 | [`core/services/permission_change_history.py`](core/services/permission_change_history.py) | 누가 무엇을 바꿔 어떤 권한이 늘고 줄었는지 이력 기록 |
 | [`core/services/permission_outbox.py`](core/services/permission_outbox.py) | 사용자 · 외부 도구별로 대기 중인 작업을 하나로 병합해 예약 |
 
@@ -65,7 +65,7 @@ flowchart LR
 
 테스트: [`tests/test_permission_outbox_concurrency_postgres.py`](tests/test_permission_outbox_concurrency_postgres.py)(실제 PostgreSQL에서 동시 요청 재현), `tests/test_permission_outbox.py`, `tests/test_permission_change_history.py`
 
-### 4. 전자결재 — 결재 본문을 데이터로
+### 4. 전자결재 — 결재 본문의 데이터화
 
 | 파일 | 내용 |
 |---|---|
@@ -75,13 +75,13 @@ flowchart LR
 
 결재 본문을 자유 텍스트가 아니라 스키마에 맞춘 데이터로 받아, 금액 집계와 항목 검증을 할 수 있게 했습니다.
 
-### 5. 회의록 — 실패한 단계부터 다시 실행
+### 5. 회의록 — 실패한 단계부터 재실행
 
 [`core/services/meeting_state.py`](core/services/meeting_state.py), [`docs/meeting-state-transitions.md`](docs/meeting-state-transitions.md)
 
 처리 상태를 STT 변환과 AI 요약 두 단계로 나눴습니다. 실패하면 어느 단계에서 실패했는지 보여 주고, 실패한 단계부터 다시 실행합니다.
 
-### 6. 배포 검증 — PR 하나를 검증 단위로
+### 6. 배포 검증 — PR 단위 검증
 
 [`.github/workflows/qa-gate.yml`](.github/workflows/qa-gate.yml), [`.github/scripts/`](.github/scripts)
 
@@ -91,7 +91,7 @@ flowchart LR
 - 게이트는 `pull_request_target`으로 base 브랜치의 워크플로와 스크립트만 실행합니다. PR이 게이트 스크립트를 고쳐 스스로 통과하지 못하게 하려는 설계입니다.
 - 라벨 판정 규칙은 [`.github/scripts/tests/`](.github/scripts/tests)의 셸 테스트로 확인합니다.
 
-### 7. 보안 검사 — 로컬 훅을 건너뛰어도 CI에서 다시
+### 7. 보안 검사 — 로컬 훅과 같은 검사를 CI에서 재실행
 
 [`.github/workflows/security.yml`](.github/workflows/security.yml), [`.gitleaks.toml`](.gitleaks.toml), [`.bandit.yaml`](.bandit.yaml)
 
